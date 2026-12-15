@@ -1,9 +1,6 @@
-import { Platform } from "react-native";
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
 
-// The native module does not exist on TV, same guard as MusicPlayerProvider.
-const TrackPlayer = Platform.isTV
-  ? null
-  : require("react-native-track-player").default;
+const TrackPlayer = loadTrackPlayerModule()?.default;
 
 let setup: Promise<void> | null = null;
 

@@ -51,6 +51,11 @@ import {
 import { useInvalidatePlaybackProgressCache } from "@/hooks/useRevalidatePlaybackProgressCache";
 import { useServerVersion } from "@/hooks/useServerVersion";
 import {
+  castClientFor,
+  remoteTarget,
+  showExpandedControls,
+} from "@/modules/mpv-player/src/cast";
+import {
   addNativePlayerListener,
   applyNativePlayerSyncPlayCommand,
   cancelNativePlayerSyncPlayCommands,
@@ -59,12 +64,6 @@ import {
   isNativePlayerPresented,
   isNativePlayerSyncPlayAvailable,
   loadNativePlayerStream,
-  type NativePlayerDismissReason,
-  type NativePlayerEpisodeListItem,
-  type NativePlayerNextEpisode,
-  type NativePlayerSegment,
-  type NativePlayerSegmentType,
-  type NativePlayerSubtitleSearchResult,
   nativePlayerAddExternalSubtitle,
   nativePlayerDisableSubtitles,
   nativePlayerGetSubtitleTracks,
@@ -83,12 +82,15 @@ import {
   updateNativePlayerSubtitleSearch,
   updateNativePlayerSyncPlay,
   updateNativePlayerTrackMenus,
-} from "@/modules/mpv-player";
-import {
-  castClientFor,
-  remoteTarget,
-  showExpandedControls,
-} from "@/modules/mpv-player/src/cast";
+} from "@/modules/mpv-player/src/NativePlayerPresentation";
+import type {
+  NativePlayerDismissReason,
+  NativePlayerEpisodeListItem,
+  NativePlayerNextEpisode,
+  NativePlayerSegment,
+  NativePlayerSegmentType,
+  NativePlayerSubtitleSearchResult,
+} from "@/modules/mpv-player/src/NativePlayerPresentation.types";
 // The TV-safe wrapper, NOT expo-screen-orientation directly: the native
 // module is absent from TV binaries and a top-level import crashes on launch.
 import { OrientationLock } from "@/packages/expo-screen-orientation";

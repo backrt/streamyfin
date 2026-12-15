@@ -21,24 +21,30 @@ import type {
 } from "./NativePlayerPresentation.types";
 
 export const isNativePlayerModuleAvailable = (): boolean =>
-  NativePlayerNativeModule !== null;
+  typeof NativePlayerNativeModule?.presentPlayer === "function" &&
+  typeof NativePlayerNativeModule.load === "function" &&
+  typeof NativePlayerNativeModule.dismiss === "function" &&
+  typeof NativePlayerNativeModule.isPresented === "function" &&
+  typeof NativePlayerNativeModule.addListener === "function";
 
 export const isNativePlayerSyncPlayAvailable = (): boolean =>
-  typeof NativePlayerNativeModule?.applySyncPlayCommand === "function";
+  typeof NativePlayerNativeModule?.applySyncPlayCommand === "function" &&
+  typeof NativePlayerNativeModule.updateSyncPlay === "function" &&
+  typeof NativePlayerNativeModule.cancelSyncPlayCommands === "function";
 
 export const updateNativePlayerSyncPlay = (
   state: NativePlayerSyncPlayState | null,
 ): Promise<void> =>
-  NativePlayerNativeModule?.updateSyncPlay(state) ?? Promise.resolve();
+  NativePlayerNativeModule?.updateSyncPlay?.(state) ?? Promise.resolve();
 
 export const applyNativePlayerSyncPlayCommand = (
   command: NativePlayerSyncPlayCommand,
 ): Promise<boolean> =>
-  NativePlayerNativeModule?.applySyncPlayCommand(command) ??
+  NativePlayerNativeModule?.applySyncPlayCommand?.(command) ??
   Promise.resolve(false);
 
 export const cancelNativePlayerSyncPlayCommands = (): Promise<void> =>
-  NativePlayerNativeModule?.cancelSyncPlayCommands() ?? Promise.resolve();
+  NativePlayerNativeModule?.cancelSyncPlayCommands?.() ?? Promise.resolve();
 
 /** Whether a native event came from the remote player's screen, which marks every body it sends. */
 export const isRemotePlayerEvent = (payload: unknown): boolean =>
@@ -56,7 +62,7 @@ export const addNativePlayerListener = <K extends keyof NativePlayerEvents>(
   event: K,
   listener: NativePlayerEvents[K],
 ): EventSubscription | null =>
-  NativePlayerNativeModule?.addListener(event, ((payload: unknown) => {
+  NativePlayerNativeModule?.addListener?.(event, ((payload: unknown) => {
     if (isRemotePlayerEvent(payload)) return;
     (listener as (value: unknown) => void)(payload);
   }) as NativePlayerEvents[K]) ?? null;

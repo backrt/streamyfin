@@ -19,6 +19,7 @@ export type ImageKind =
   | "wide"
   | "backdrop"
   | "parentBackdrop"
+  | "parentThumb"
   | "thumb"
   | "logo"
   | "album"
@@ -122,6 +123,7 @@ export const IMAGE_KINDS: Record<ImageKind, KindSteps> = {
   },
   backdrop: { default: ["backdrop", "parentBackdrop", "primary"] },
   parentBackdrop: { default: ["parentBackdrop"] },
+  parentThumb: { default: ["parentThumb"] },
   thumb: {
     episode: ["thumb", "seriesThumb", "parentThumb"],
     default: ["thumb"],

@@ -1,3 +1,8 @@
+import type {
+  OrientationChangeListener,
+  PlatformOrientationInfo,
+} from "expo-screen-orientation";
+
 export enum Orientation {
   /**
    * An unknown screen orientation. For example, the device is flat, perhaps on a table.
@@ -64,3 +69,26 @@ export enum OrientationLock {
    */
   UNKNOWN = 9,
 }
+
+// Metro selects this entry for TV builds even on boxes that report a phone UI mode.
+export const isScreenOrientationAvailable = false;
+export const lockAsync = async (_lock: OrientationLock) => {};
+export const unlockAsync = async () => {};
+export const getOrientationAsync = async () => Orientation.UNKNOWN;
+export const getOrientationLockAsync = async () => OrientationLock.DEFAULT;
+export const supportsOrientationLockAsync = async (_lock: OrientationLock) =>
+  false;
+export const lockPlatformAsync = async (
+  _options: PlatformOrientationInfo,
+) => {};
+export const getPlatformLockAsync =
+  async (): Promise<PlatformOrientationInfo> => ({});
+export const addOrientationChangeListener = (
+  _listener: OrientationChangeListener,
+) => ({
+  remove: () => {},
+});
+export const removeOrientationChangeListener = (_subscription: {
+  remove(): void;
+}) => {};
+export const removeOrientationChangeListeners = () => {};

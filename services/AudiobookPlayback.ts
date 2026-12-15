@@ -1,5 +1,4 @@
 import { EventEmitter } from "eventemitter3";
-import { Platform } from "react-native";
 import {
   DEFAULT_AUDIOBOOK_SKIP_BACK_SECONDS,
   DEFAULT_AUDIOBOOK_SKIP_FORWARD_SECONDS,
@@ -9,6 +8,7 @@ import {
   onAudioOwnerChange,
   releaseAudioOwner,
 } from "@/services/audioOwner";
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
 import {
   buildChapters,
   chapterIndexAt,
@@ -30,10 +30,7 @@ import {
   setLocalProgress,
 } from "@/utils/audiobooks/storage";
 
-// The native module does not exist on TV, same guard as MusicPlayerProvider.
-const TrackPlayer = Platform.isTV
-  ? null
-  : require("react-native-track-player").default;
+const TrackPlayer = loadTrackPlayerModule()?.default;
 
 /**
  * The parts of the audiobook player that have to keep working without the

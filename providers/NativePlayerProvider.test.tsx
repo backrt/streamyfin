@@ -5,6 +5,7 @@ import type {
 } from "@jellyfin/sdk/lib/generated-client";
 import { getSessionApi } from "@jellyfin/sdk/lib/utils/api";
 import { act, render, waitFor } from "@testing-library/react-native";
+import { NativeModules } from "react-native";
 import type { NativePlayerEvents } from "@/modules/mpv-player";
 import {
   type CastDoubleState,
@@ -43,6 +44,7 @@ type MockConfig = { stream: { url: string } };
  * which `finishClosing()` right after stands for.
  */
 const mockNative = {
+  available: true,
   session: null as { closing: boolean } | null,
   listeners: new Map<string, Set<MockListener>>(),
   /** Stream URL of every presentPlayer call, refused ones included. */
@@ -73,12 +75,12 @@ const mockNative = {
   },
 };
 
-jest.mock("@/modules/mpv-player", () => {
+jest.mock("@/modules/mpv-player/src/NativePlayerPresentation", () => {
   const { Platform } =
     jest.requireActual<typeof import("react-native")>("react-native");
   const done = async () => undefined;
   return {
-    isNativePlayerModuleAvailable: () => true,
+    isNativePlayerModuleAvailable: () => mockNative.available,
     isNativePlayerSyncPlayAvailable: () => false,
     isNativePlayerPresented: () => mockNative.session !== null,
     addNativePlayerListener: (event: string, listener: MockListener) => {
@@ -368,14 +370,17 @@ const mockOrientation = {
   lockOrientation: mockNoop,
   unlockOrientation: mockNoop,
 };
+let mockUseRealOrientation = false;
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: mockT }),
 }));
 jest.mock("react-native-edge-to-edge", () => ({ SystemBars: () => null }));
-jest.mock("@/packages/expo-screen-orientation", () => ({
-  OrientationLock: { PORTRAIT_UP: 1, LANDSCAPE: 5 },
-}));
+// Metro selects this module for the same import in a TV release, independent
+// of the value that the device later reports for Platform.isTV.
+jest.mock("@/packages/expo-screen-orientation", () =>
+  jest.requireActual("@/packages/expo-screen-orientation.tv"),
+);
 jest.mock(
   "@/providers/JellyfinProvider",
   () =>
@@ -391,8 +396,18 @@ jest.mock("@/providers/WebSocketProvider", () => ({
   useWebSocketContext: () => mockSocket,
 }));
 jest.mock("@/hooks/useOrientation", () => ({
-  useOrientation: () => mockOrientation,
+  useOrientation: () =>
+    mockUseRealOrientation
+      ? jest.requireActual("@/hooks/useOrientation").useOrientation()
+      : mockOrientation,
 }));
+jest.mock(
+  "react-native-track-player",
+  () => {
+    throw new Error("TrackPlayer is absent from this TV release");
+  },
+  { virtual: true },
+);
 // The TV's sign-out after inactivity; the provider is a no-op off TV.
 const mockInactivity = {
   resetInactivityTimer: jest.fn(),
@@ -499,7 +514,9 @@ const { warmUpcomingSubtitles }: { warmUpcomingSubtitles: jest.Mock } =
   jest.requireMock("@/utils/nativePlayer/warmUpcomingSubtitles");
 const { File } = jest.requireActual("@/test-utils/fileSystem")
   .fileSystemModule as typeof import("@/test-utils/fileSystem")["fileSystemModule"];
-const nativePlayerMock = jest.requireMock("@/modules/mpv-player") as {
+const nativePlayerMock = jest.requireMock(
+  "@/modules/mpv-player/src/NativePlayerPresentation",
+) as {
   dismissNativePlayer: () => Promise<void>;
   isNativePlayerSyncPlayAvailable: () => boolean;
   nativePlayerAddExternalSubtitle: jest.Mock;
@@ -547,6 +564,28 @@ const mount = async () => {
 
 const play = (itemId: string) =>
   player.presentFromRequest({ itemId, offline: false });
+
+test.each([
+  { isTV: true, nativePlayer: true },
+  { isTV: false, nativePlayer: true },
+  { isTV: true, nativePlayer: false },
+])(
+  "mounts an Android TV bundle with isTV=$isTV, native player=$nativePlayer and no TrackPlayer",
+  async ({ isTV, nativePlayer }) => {
+    stubReactNative({ OS: "android", isTV });
+    mockNative.available = nativePlayer;
+    mockUseRealOrientation = true;
+    const trackPlayer = NativeModules.TrackPlayer;
+    NativeModules.TrackPlayer = undefined;
+    try {
+      await mount();
+      expect(player.isActive).toBe(false);
+      expect(mockNative.listeners.has("onDismiss")).toBe(nativePlayer);
+    } finally {
+      NativeModules.TrackPlayer = trackPlayer;
+    }
+  },
+);
 
 /** Opens the player on an item and lets its stream load. */
 const open = async (itemId: string) => {
@@ -625,6 +664,8 @@ const start = async (request: () => Promise<unknown>) => {
 
 beforeEach(() => {
   stubReactNative();
+  mockNative.available = true;
+  mockUseRealOrientation = false;
   mockNative.session = null;
   mockNative.listeners.clear();
   mockNative.presented = [];

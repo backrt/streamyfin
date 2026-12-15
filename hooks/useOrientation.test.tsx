@@ -7,6 +7,7 @@ const mockGetOrientationAsync = jest.fn();
 jest.mock("@/packages/expo-screen-orientation", () => {
   const actual = jest.requireActual("expo-screen-orientation");
   return {
+    isScreenOrientationAvailable: true,
     Orientation: actual.Orientation,
     OrientationLock: actual.OrientationLock,
     getOrientationAsync: () => mockGetOrientationAsync(),

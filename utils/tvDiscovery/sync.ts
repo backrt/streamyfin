@@ -6,6 +6,7 @@ import {
   clearTopShelfCacheSafely,
   writeTopShelfPayload,
 } from "@/utils/topshelf/cache";
+import { clearGenTvHomeContent } from "./genTvBridge";
 import { buildTVDiscoveryPayload } from "./payload";
 
 export function updateTVDiscovery({
@@ -29,7 +30,7 @@ export function updateTVDiscovery({
 
   if (!payload) {
     console.log("[TVDiscovery] No payload generated; clearing TV discovery");
-    clearTVDiscoverySafely();
+    clearPlatformRecommendations();
     return;
   }
 
@@ -66,6 +67,11 @@ export function updateTVDiscovery({
 }
 
 export function clearTVDiscoverySafely(): void {
+  clearGenTvHomeContent();
+  clearPlatformRecommendations();
+}
+
+function clearPlatformRecommendations(): void {
   if (!Platform.isTV) return;
 
   console.log(`[TVDiscovery] Clearing TV discovery for ${Platform.OS} TV`);

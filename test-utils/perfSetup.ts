@@ -6,7 +6,12 @@
  * declares the mocks that are its own, and the app's own components render
  * for real so that their cost is measured.
  */
+
+import { NativeModules } from "react-native";
 import { configure } from "reassure";
+
+// Simulate native registration for the TrackPlayer doubles in audio scenarios.
+NativeModules.TrackPlayer = {};
 
 /** Measured iterations per Reassure scenario. */
 const PERF_RUNS = 8;

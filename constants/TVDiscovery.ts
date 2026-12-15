@@ -14,3 +14,11 @@ export const TV_DISCOVERY_POSTER_HEIGHT = 600;
 
 /** The height in pixels of the landscape tile Google TV's home screen draws. */
 export const TV_DISCOVERY_LANDSCAPE_HEIGHT = 1080;
+
+/** GHCP carousel and grid limits, and the work allowed for each cached image. */
+export const GEN_TV_GRID_LIMIT = 9;
+export const GEN_TV_ROW_LIMIT = 6;
+export const GEN_TV_LATEST_REFRESH_MS = 60_000;
+export const GEN_TV_MAX_COVER_DOWNLOAD_BYTES = 8 * 1024 * 1024;
+export const GEN_TV_COVER_DOWNLOAD_TIMEOUT_MS = 8_000;
+export const GEN_TV_COVER_DOWNLOAD_CONCURRENCY = 2;

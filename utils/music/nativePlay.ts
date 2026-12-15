@@ -1,10 +1,9 @@
-import { Platform } from "react-native";
 import { MUSIC_RESUME_END_MARGIN_SECONDS } from "@/constants/Music";
 import { getAudioOwner, onAudioOwnerChange } from "@/services/audioOwner";
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
 
-// The native module does not exist on TV, same guard as MusicPlayerProvider.
 const TrackPlayerModule: typeof import("react-native-track-player") | null =
-  Platform.isTV ? null : require("react-native-track-player");
+  loadTrackPlayerModule();
 
 /**
  * Whether the phone's player played its queue out: it stands still on the last track. Also when iOS says paused there,

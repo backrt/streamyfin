@@ -1,8 +1,8 @@
-import { stubReactNative } from "@/test-utils/reactNative";
+import { requireOnPlatform } from "@/test-utils/reactNative";
 
 // TV builds leave this native module out (react-native.config.js), and loading
-// it there fails as the app starts. The music provider imports this module on
-// TV too, so it loads the package only off TV, like the provider does.
+// it there fails as the app starts. Android can report a non-TV UI mode even
+// when the build leaves the native module out.
 jest.mock(
   "react-native-track-player",
   () => {
@@ -11,9 +11,26 @@ jest.mock(
   { virtual: true },
 );
 
-test("on TV, Play leaves the player package unloaded", async () => {
-  stubReactNative({ isTV: true });
-  const { playNative }: typeof import("./nativePlay") = require("./nativePlay");
+test.each([
+  { isTV: true, registered: true },
+  { isTV: false, registered: false },
+])(
+  "Play leaves the package unloaded with isTV=$isTV and TrackPlayer registered=$registered",
+  async ({ isTV, registered }) => {
+    const { playNative } = requireOnPlatform<typeof import("./nativePlay")>(
+      { OS: "android", isTV },
+      () => {
+        const { NativeModules } = require("react-native");
+        const previous = NativeModules.TrackPlayer;
+        NativeModules.TrackPlayer = registered ? {} : undefined;
+        try {
+          return require("./nativePlay");
+        } finally {
+          NativeModules.TrackPlayer = previous;
+        }
+      },
+    );
 
-  await expect(playNative()).resolves.toBe("cancelled");
-});
+    await expect(playNative()).resolves.toBe("cancelled");
+  },
+);

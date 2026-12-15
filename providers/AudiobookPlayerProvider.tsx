@@ -61,6 +61,7 @@ import {
   onAudioOwnerChange,
   releaseAudioOwner,
 } from "@/services/audioOwner";
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
 import { ensureTrackPlayerSetup } from "@/services/trackPlayerSetup";
 import { apiAtom, userAtom } from "@/utils/atoms/api";
 import { useSettings } from "@/utils/atoms/settings";
@@ -116,12 +117,8 @@ import { editNativeQueue } from "@/utils/music/nativeQueue";
 import { audiobookTrackPlayerProfile } from "@/utils/profiles/trackplayer";
 
 // The native module does not exist on TV, where audiobooks are not offered.
-const TrackPlayer = Platform.isTV
-  ? null
-  : require("react-native-track-player").default;
-const TrackPlayerModule = Platform.isTV
-  ? null
-  : require("react-native-track-player");
+const TrackPlayerModule = loadTrackPlayerModule();
+const TrackPlayer = TrackPlayerModule?.default;
 const Capability = TrackPlayerModule?.Capability;
 const TrackPlayerEvent = TrackPlayerModule?.Event;
 const TrackPlayerState = TrackPlayerModule?.State;
@@ -2289,6 +2286,6 @@ const MobileAudiobookPlayerProvider: React.FC<Props> = ({ children }) => {
   );
 };
 
-export const AudiobookPlayerProvider: React.FC<Props> = Platform.isTV
-  ? TVAudiobookPlayerProvider
-  : MobileAudiobookPlayerProvider;
+export const AudiobookPlayerProvider: React.FC<Props> = TrackPlayer
+  ? MobileAudiobookPlayerProvider
+  : TVAudiobookPlayerProvider;

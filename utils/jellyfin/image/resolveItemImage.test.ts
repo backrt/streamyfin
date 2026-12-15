@@ -149,6 +149,8 @@ describe("resolveItemImage half pairs", () => {
     ["logo", { ImageTags: {}, ParentLogoImageTag: undefined }],
     ["parentBackdrop", { ParentBackdropItemId: undefined }],
     ["parentBackdrop", { ParentBackdropImageTags: [] }],
+    ["parentThumb", { ParentThumbItemId: undefined }],
+    ["parentThumb", { ParentThumbImageTag: undefined }],
   ])("%s gives null for %j", (kind, patch) => {
     expect(resolveItemImage({ ...full, ...patch }, kind)).toBeNull();
   });
@@ -253,6 +255,7 @@ describe("resolveItemImage kinds", () => {
         "backdrop",
         "logo",
         "parentBackdrop",
+        "parentThumb",
         "poster",
         "primary",
         "seasonPoster",

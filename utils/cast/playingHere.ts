@@ -1,3 +1,5 @@
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
+
 /**
  * The title the music player plays on this device, null when it plays nothing: what the output sheet's row
  * for this device names. Read when the sheet opens, from the player itself, so that a Cast button on screen
@@ -6,7 +8,8 @@
  */
 export const musicPlayingHere = async (): Promise<string | null> => {
   try {
-    const player = require("react-native-track-player");
+    const player = loadTrackPlayerModule();
+    if (!player) return null;
     const [{ state }, track] = await Promise.all([
       player.default.getPlaybackState(),
       player.default.getActiveTrack(),

@@ -30,6 +30,10 @@ import {
 } from "@/components/home/TVHomeBackdrop";
 import { useHomeInitialFocus } from "@/components/home/useHomeInitialFocus";
 import { Loader } from "@/components/Loader";
+import {
+  GEN_TV_GRID_LIMIT,
+  GEN_TV_LATEST_REFRESH_MS,
+} from "@/constants/TVDiscovery";
 import { getTVContentTop } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { UPCOMING_HOME_PAGE_SIZE } from "@/constants/Upcoming";
@@ -49,6 +53,11 @@ import {
 import { type HomeSection, useSettings } from "@/utils/atoms/settings";
 import { fetchCustomHomeSection } from "@/utils/customHomeSection";
 import { scaleSize } from "@/utils/scaleSize";
+import {
+  hasGenTvHomeContent,
+  publishGenTvHomeContent,
+} from "@/utils/tvDiscovery/genTvBridge";
+import { selectGenTvMedia } from "@/utils/tvDiscovery/genTvPayload";
 import { updateTVDiscovery } from "@/utils/tvDiscovery/sync";
 
 const HORIZONTAL_PADDING = scaleSize(60);
@@ -59,6 +68,11 @@ type HeroQueryResult = {
   items: BaseItemDto[];
   hasResume: boolean;
   hasNextUp: boolean;
+  genTv?: {
+    server: string;
+    resume: BaseItemDto[];
+    next: BaseItemDto[];
+  };
 };
 
 const normalizeHeroData = (
@@ -159,6 +173,7 @@ export const Home = () => {
   const { t } = useTranslation();
   const api = useAtomValue(apiAtom);
   const user = useAtomValue(userAtom);
+  const genTvAvailable = useMemo(hasGenTvHomeContent, []);
   const cacheVersion = useAtomValue(cacheVersionAtom);
   // Only the first Home of a sign-in may pull the focus off the tab bar, and
   // only its first content: clearing the cache rebuilds the content under the
@@ -206,7 +221,11 @@ export const Home = () => {
   useRemapHiddenLibraries(data, user?.Id);
 
   // Fetch hero items (Continue Watching + Next Up combined)
-  const { data: heroData, isLoading: heroLoading } = useQuery({
+  const {
+    data: heroData,
+    dataUpdatedAt: heroUpdatedAt,
+    isLoading: heroLoading,
+  } = useQuery({
     queryKey: ["home", "heroItems", user?.Id],
     queryFn: async (): Promise<HeroQueryResult> => {
       if (!api || !user?.Id) {
@@ -266,7 +285,14 @@ export const Home = () => {
         throw new Error("Incomplete empty hero response");
       }
 
-      return { items, hasResume, hasNextUp };
+      return {
+        items,
+        hasResume,
+        hasNextUp,
+        ...(genTvAvailable && {
+          genTv: { server: api.basePath, resume: resumeItems, next: nextUpItems },
+        }),
+      };
     },
     select: normalizeHeroData,
     enabled: !!api && !!user?.Id,
@@ -306,6 +332,105 @@ export const Home = () => {
     );
   }, [userViews]);
 
+  const fetchLatest = useCallback(
+    async (parentId: string | undefined, includeItemTypes: BaseItemKind[]) => {
+      if (!api) return [];
+      const result = await getLibraryApi(api).getLatestMedia({
+        userId: user?.Id,
+        limit: 10,
+        fields: ["PrimaryImageAspectRatio"],
+        imageTypeLimit: 1,
+        enableImageTypes: ["Primary", "Backdrop", "Thumb"],
+        includeItemTypes,
+        parentId,
+      });
+      return result.data || [];
+    },
+    [api, user?.Id],
+  );
+
+  const genTvSource =
+    heroData?.hasResume && heroData.hasNextUp && heroData.genTv?.server === api?.basePath
+      ? heroData.genTv
+      : undefined;
+  const genTvPlayback = useMemo(
+    () => genTvSource && selectGenTvMedia({ ...genTvSource, latest: [] }),
+    [genTvSource],
+  );
+  const needsGenTvLatest =
+    genTvPlayback !== undefined &&
+    genTvPlayback.length < GEN_TV_GRID_LIMIT &&
+    !!collections.length;
+  const { data: genTvLatest, dataUpdatedAt: genTvLatestUpdatedAt } = useQuery({
+    queryKey: [
+      "home",
+      "genTvLatest",
+      api?.basePath,
+      user?.Id,
+      collections.map((library) => library.Id),
+    ],
+    enabled: genTvAvailable && !!api?.accessToken && !!user?.Id && needsGenTvLatest,
+    gcTime: 0,
+    staleTime: GEN_TV_LATEST_REFRESH_MS,
+    refetchInterval: GEN_TV_LATEST_REFRESH_MS,
+    queryFn: async () => {
+      const libraries = collections.filter((library) => library.Id);
+      const results = await Promise.allSettled(
+        libraries.map((library) => fetchLatest(library.Id ?? undefined, [])),
+      );
+      const latest = results.flatMap((result) =>
+        result.status === "fulfilled" ? result.value : [],
+      );
+      if (!latest.length && results.some((result) => result.status === "rejected")) {
+        throw new Error("GenTV latest media unavailable");
+      }
+      return latest.sort((a, b) =>
+        (b.DateCreated ?? "").localeCompare(a.DateCreated ?? ""),
+      );
+    },
+  });
+
+  // Successful refreshes renew the native cache even when Query reuses the data reference.
+  useEffect(() => {
+    if (!genTvAvailable || !api?.accessToken || !user?.Id || !genTvSource || !genTvPlayback) {
+      return;
+    }
+    if (needsGenTvLatest && !genTvLatest && genTvPlayback.length === 0) return;
+    const controller = new AbortController();
+    const media =
+      genTvLatest && needsGenTvLatest
+        ? selectGenTvMedia({ ...genTvSource, latest: genTvLatest })
+        : genTvPlayback;
+    void publishGenTvHomeContent({
+      api,
+      userId: user.Id,
+      media,
+      labels: {
+        resume: t("home.continue_watching"),
+        next: t("home.next_up"),
+        latest: t("home.recently_added"),
+        mixed: "Streamyfin",
+      },
+      useEpisodeImages: settings?.useEpisodeImagesForNextUp ?? false,
+      signal: controller.signal,
+    }).catch(() => {
+      // The last successfully published snapshot remains available.
+    });
+    return () => controller.abort();
+  }, [
+    api,
+    genTvAvailable,
+    genTvLatest,
+    genTvLatestUpdatedAt,
+    genTvPlayback,
+    genTvSource,
+    heroUpdatedAt,
+    needsGenTvLatest,
+    settings?.useEpisodeImagesForNextUp,
+    t,
+    user?.Id,
+  ]);
+
   const createCollectionConfig = useCallback(
     (
       title: string,
@@ -318,20 +443,7 @@ export const Home = () => {
       title,
       queryKey,
       queryFn: async ({ pageParam = 0 }) => {
-        if (!api) return [];
-        const allData =
-          (
-            await getLibraryApi(api).getLatestMedia({
-              userId: user?.Id,
-              limit: 10,
-              fields: ["PrimaryImageAspectRatio"],
-              imageTypeLimit: 1,
-              enableImageTypes: ["Primary", "Backdrop", "Thumb"],
-              includeItemTypes,
-              parentId,
-            })
-          ).data || [];
-
+        const allData = await fetchLatest(parentId, includeItemTypes);
         return allData.slice(pageParam, pageParam + pageSize);
       },
       type: "InfiniteScrollingCollectionList",
@@ -339,7 +451,7 @@ export const Home = () => {
       parentId,
       collectionType,
     }),
-    [api, user?.Id],
+    [fetchLatest],
   );
 
   const defaultSections = useMemo(() => {

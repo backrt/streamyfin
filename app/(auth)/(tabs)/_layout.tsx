@@ -17,6 +17,7 @@ import {
   useTVHomeBackHandler,
   useTVTabRootBackHandler,
 } from "@/hooks/useTVBackHandler";
+import { isTrackPlayerAvailable } from "@/services/trackPlayerModule";
 import { useSettings } from "@/utils/atoms/settings";
 import { eventBus } from "@/utils/eventBus";
 import {
@@ -26,13 +27,13 @@ import {
   tvTabGroups,
 } from "@/utils/tvTabs";
 
-// Music components are not available on tvOS (TrackPlayer not supported)
-const MiniPlayerBar = Platform.isTV
-  ? () => null
-  : require("@/components/music/MiniPlayerBar").MiniPlayerBar;
-const MusicPlaybackEngine = Platform.isTV
-  ? () => null
-  : require("@/components/music/MusicPlaybackEngine").MusicPlaybackEngine;
+const hasTrackPlayer = isTrackPlayerAvailable();
+const MiniPlayerBar = hasTrackPlayer
+  ? require("@/components/music/MiniPlayerBar").MiniPlayerBar
+  : () => null;
+const MusicPlaybackEngine = hasTrackPlayer
+  ? require("@/components/music/MusicPlaybackEngine").MusicPlaybackEngine
+  : () => null;
 
 // Catches a crash in this layout or a nested one before it reaches the root
 // boundary. The fallback replaces the whole navigator, tab bar included, and

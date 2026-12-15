@@ -32,7 +32,7 @@ const mockNative = {
   },
 };
 
-jest.mock("@/modules/mpv-player", () => {
+jest.mock("@/modules/mpv-player/src/NativePlayerPresentation", () => {
   const done = async () => undefined;
   return {
     isNativePlayerModuleAvailable: () => true,

@@ -104,6 +104,7 @@ jobs:
             :exoplayer-player:testDebugUnitTest \
             :background-downloader:testDebugUnitTest \
             :hero-carousel:testDebugUnitTest \
+            :gen-tv-home-content:testDebugUnitTest \
             --no-daemon
 
       - name: 📤 Upload test reports

@@ -1,19 +1,16 @@
-import { Platform } from "react-native";
 import type { Track } from "react-native-track-player";
 import {
   DEFAULT_MUSIC_NORMALIZATION_MODE,
   type MusicNormalizationMode,
 } from "@/constants/Music";
 import { sleepFadeHoldsVolume } from "@/services/AudiobookPlayback";
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
 import {
   getNormalizationVolume,
   type TrackNormalizationGains,
 } from "@/utils/music/normalization";
 
-// The native module does not exist on TV, same guard as MusicPlayerProvider.
-const TrackPlayer = Platform.isTV
-  ? null
-  : require("react-native-track-player").default;
+const TrackPlayer = loadTrackPlayerModule()?.default;
 
 // Module state and not React state: the playback service that drives this
 // runs without a React tree, and keeps running after the tree is gone.

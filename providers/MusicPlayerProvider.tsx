@@ -15,7 +15,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Platform } from "react-native";
 import {
   RECEIVER_MAX_QUEUE_ITEMS,
   SWITCH_LOAD_WINDOW_MS,
@@ -59,6 +58,7 @@ import {
   setMusicNormalizationMode,
   setMusicNormalizationTrack,
 } from "@/services/MusicNormalization";
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
 import { ensureTrackPlayerSetup } from "@/services/trackPlayerSetup";
 import { settingsAtom } from "@/utils/atoms/settings";
 import { queueWindow, receiverItemId } from "@/utils/cast/jellyfinReceiver";
@@ -88,15 +88,8 @@ import {
 import { toTrackNormalizationGains } from "@/utils/music/normalization";
 import { isVideoSessionOpen } from "@/utils/videoSession";
 
-// Conditionally import TrackPlayer only on non-TV platforms
-// This prevents the native module from being loaded on TV where it doesn't exist
-const TrackPlayer = Platform.isTV
-  ? null
-  : require("react-native-track-player").default;
-
-const TrackPlayerModule = Platform.isTV
-  ? null
-  : require("react-native-track-player");
+const TrackPlayerModule = loadTrackPlayerModule();
+const TrackPlayer = TrackPlayerModule?.default;
 
 // Extract types and enums from the module (only available on non-TV)
 const Capability = TrackPlayerModule?.Capability;
@@ -242,7 +235,7 @@ interface MusicPlayerProviderProps {
   children: ReactNode;
 }
 
-// Stub provider for tvOS - music playback is not supported
+// Supplies the context when native audio playback is unavailable.
 const TVMusicPlayerProvider: React.FC<MusicPlayerProviderProps> = ({
   children,
 }) => {
@@ -3333,4 +3326,4 @@ const MobileMusicPlayerProvider: React.FC<MusicPlayerProviderProps> = ({
 
 // Export the appropriate provider based on platform
 export const MusicPlayerProvider: React.FC<MusicPlayerProviderProps> =
-  Platform.isTV ? TVMusicPlayerProvider : MobileMusicPlayerProvider;
+  TrackPlayer ? MobileMusicPlayerProvider : TVMusicPlayerProvider;

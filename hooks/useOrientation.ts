@@ -4,12 +4,12 @@ import { Dimensions, Platform } from "react-native";
 import {
   addOrientationChangeListener,
   getOrientationAsync,
+  isScreenOrientationAvailable,
   lockAsync,
-  Orientation as OrientationEnum,
+  Orientation,
   OrientationLock,
   unlockAsync,
 } from "@/packages/expo-screen-orientation";
-import { Orientation } from "../packages/expo-screen-orientation.tv";
 
 /**
  * The orientation the window is laid out in. The native module has nothing to
@@ -26,7 +26,7 @@ const windowOrientationLock =
   };
 
 const orientationToOrientationLock = (
-  orientation: (typeof OrientationEnum)[keyof typeof OrientationEnum],
+  orientation: (typeof Orientation)[keyof typeof Orientation],
 ): (typeof OrientationLock)[keyof typeof OrientationLock] => {
   switch (orientation) {
     case Orientation.LANDSCAPE_LEFT:
@@ -50,7 +50,7 @@ export const useOrientation = () => {
   );
 
   useEffect(() => {
-    if (Platform.isTV) return;
+    if (Platform.isTV || !isScreenOrientationAvailable) return;
 
     const orientationSubscription = addOrientationChangeListener(
       (event: OrientationChangeEvent) => {
@@ -60,10 +60,11 @@ export const useOrientation = () => {
       },
     );
 
-    getOrientationAsync().then(
-      (orientation: (typeof OrientationEnum)[keyof typeof OrientationEnum]) => {
+    void getOrientationAsync().then(
+      (orientation) => {
         setOrientation(orientationToOrientationLock(orientation));
       },
+      () => {},
     );
 
     return () => {
@@ -73,7 +74,7 @@ export const useOrientation = () => {
 
   const lockOrientation = useCallback(
     async (lock: (typeof OrientationLock)[keyof typeof OrientationLock]) => {
-      if (Platform.isTV) return;
+      if (Platform.isTV || !isScreenOrientationAvailable) return;
 
       if (lock === OrientationLock.DEFAULT) {
         await unlockAsync();
@@ -85,7 +86,7 @@ export const useOrientation = () => {
   );
 
   const unlockOrientation = useCallback(async () => {
-    if (Platform.isTV) return;
+    if (Platform.isTV || !isScreenOrientationAvailable) return;
     await unlockAsync();
   }, []);
 

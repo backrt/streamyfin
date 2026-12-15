@@ -8,6 +8,11 @@
  * scenarios measure the real modules.
  */
 
+import { NativeModules } from "react-native";
+
+// Simulate native registration for the TrackPlayer doubles used by audio specs.
+NativeModules.TrackPlayer = {};
+
 // FlashList measures natively; the library's Jest setup stubs only that.
 require("@shopify/flash-list/jestSetup");
 

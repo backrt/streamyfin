@@ -80,6 +80,7 @@ import {
   signInToSeerrWithApiKey,
 } from "@/utils/seerrSignInAtLogin";
 import { store } from "@/utils/store";
+import { clearGenTvHomeContent } from "@/utils/tvDiscovery/genTvBridge";
 import { clearTVDiscoverySafely } from "@/utils/tvDiscovery/sync";
 import { APP_VERSION } from "@/utils/version";
 
@@ -353,6 +354,7 @@ export const JellyfinProvider: React.FC<{ children: ReactNode }> = ({
     headers,
     onAuthenticated: async ({ AccessToken, User }, sourceApi) => {
       if (!jellyfin) return;
+      clearGenTvHomeContent();
       setUser(User);
       setApi(
         createApiWithCustomHeaders(jellyfin, sourceApi.basePath, AccessToken),
@@ -514,6 +516,7 @@ export const JellyfinProvider: React.FC<{ children: ReactNode }> = ({
             // What a previous session signs in with is not this user's. Its
             // other plugin settings stay until the refresh below replaces them.
             forgetPluginSignIns();
+            clearGenTvHomeContent();
             setUser(auth.data.User);
             storage.set("user", JSON.stringify(auth.data.User));
             // Kept rather than only handed to setApi: the token is what makes
@@ -754,6 +757,7 @@ export const JellyfinProvider: React.FC<{ children: ReactNode }> = ({
         const response = await getUserApi(apiInstance).getCurrentUser();
 
         // Clear React Query cache to prevent data from previous account lingering
+        clearGenTvHomeContent();
         queryClient.clear();
         storage.remove("REACT_QUERY_OFFLINE_CACHE");
         // Nor what it signs in with: its plugin keys and Seerr address. Its
@@ -877,6 +881,7 @@ export const JellyfinProvider: React.FC<{ children: ReactNode }> = ({
 
       if (auth.data.AccessToken && auth.data.User) {
         // Clear React Query cache to prevent data from previous account lingering
+        clearGenTvHomeContent();
         queryClient.clear();
         storage.remove("REACT_QUERY_OFFLINE_CACHE");
         // Nor what it signs in with: its plugin keys and Seerr address. Its

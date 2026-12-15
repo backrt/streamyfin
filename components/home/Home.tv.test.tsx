@@ -32,6 +32,10 @@ import { SortByOption, SortOrderOption } from "@/utils/atoms/filters";
 import type { Home as HomeLayout } from "@/utils/atoms/settings";
 import { scaleSize } from "@/utils/scaleSize";
 import { clearTopShelfCacheSafely } from "@/utils/topshelf/cache";
+import {
+  hasGenTvHomeContent,
+  publishGenTvHomeContent,
+} from "@/utils/tvDiscovery/genTvBridge";
 import { updateTVDiscovery } from "@/utils/tvDiscovery/sync";
 import { Home } from "./Home.tv";
 import { resetHomeInitialFocus } from "./useHomeInitialFocus";
@@ -152,6 +156,11 @@ jest.mock("@/utils/topshelf/cache", () => ({
 
 jest.mock("@/utils/tvDiscovery/sync", () => ({
   updateTVDiscovery: jest.fn(),
+}));
+
+jest.mock("@/utils/tvDiscovery/genTvBridge", () => ({
+  hasGenTvHomeContent: jest.fn(() => false),
+  publishGenTvHomeContent: jest.fn(async () => {}),
 }));
 
 stubReactNative({ OS: "ios", isTV: true });
@@ -354,6 +363,37 @@ describe("Home.tv behaviours", () => {
   afterEach(() => {
     jest.mocked(updateTVDiscovery).mockReset();
     jest.useRealTimers();
+  });
+
+  test("publishes Latest media for a signed-in GenTV build reporting phone UI mode", async () => {
+    stubReactNative({ OS: "android", isTV: false });
+    jest.mocked(hasGenTvHomeContent).mockReturnValue(true);
+    withSettings({ showHeroCarousel: false, showHomeBackdrop: false });
+    stubServer((mock) => {
+      mock
+        .onGet(/\/UserItems\/Resume|\/Shows\/NextUp/)
+        .reply(200, { Items: [] });
+    });
+
+    try {
+      await render(<Home />, { wrapper: Wrapper });
+      await waitFor(() =>
+        expect(publishGenTvHomeContent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            userId: "user-1",
+            media: expect.arrayContaining([
+              expect.objectContaining({
+                source: "latest",
+                tile: expect.objectContaining({ title: "LatestMovie 0" }),
+              }),
+            ]),
+          }),
+        ),
+      );
+    } finally {
+      jest.mocked(hasGenTvHomeContent).mockReturnValue(false);
+      stubReactNative({ OS: "ios", isTV: true });
+    }
   });
 
   // Clearing the cache rebuilds Home's content under the same Home: the new

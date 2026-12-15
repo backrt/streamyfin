@@ -1,10 +1,6 @@
-import { Platform } from "react-native";
 import "expo-router/entry";
+import { loadTrackPlayerModule } from "@/services/trackPlayerModule";
 
-// TrackPlayer is not supported on tvOS
-if (!Platform.isTV) {
-  const TrackPlayer = require("react-native-track-player").default;
-  TrackPlayer.registerPlaybackService(
-    () => require("./services/PlaybackService").PlaybackService,
-  );
-}
+loadTrackPlayerModule()?.default.registerPlaybackService(
+  () => require("./services/PlaybackService").PlaybackService,
+);
