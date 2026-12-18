@@ -6,9 +6,13 @@ import {
 } from "expo/config-plugins";
 
 const PROTOCOL = "com.gentv.tv.home";
-const LEGACY_HOST_QUERY = "com.gentv.tv";
+const ORIGINAL_HOST_PACKAGE = "com.gentv.tv";
 const MAIN_ACTION = "android.intent.action.MAIN";
-const HOME_CATEGORY = "android.intent.category.HOME";
+const HOME_CATEGORIES = [
+  "android.intent.category.HOME",
+  "android.intent.category.COMMON_HOME",
+  "android.intent.category.HOME.CC",
+];
 const NAMESPACE = "expo.modules.gentvhomecontent";
 const SERVICE = `${NAMESPACE}.HomeContentService`;
 const PROVIDER = `${NAMESPACE}.HomeCoverProvider`;
@@ -78,30 +82,34 @@ export function configureHomeManifest(
   manifest.queries ??= [];
   const queries = manifest.queries;
   if (queries.length === 0) queries.push({});
-  for (const query of queries) {
-    if (!query.package) continue;
-    const packages = query.package.filter(
-      (entry) => entry.$["android:name"] !== LEGACY_HOST_QUERY,
-    );
-    if (packages.length > 0) query.package = packages;
-    else delete query.package;
-  }
   if (
     !queries.some((query) =>
+      query.package?.some(
+        (entry) => entry.$["android:name"] === ORIGINAL_HOST_PACKAGE,
+      ),
+    )
+  ) {
+    queries[0].package ??= [];
+    queries[0].package.push({
+      $: { "android:name": ORIGINAL_HOST_PACKAGE },
+    });
+  }
+  for (const homeCategory of HOME_CATEGORIES) {
+    const exists = queries.some((query) =>
       query.intent?.some(
         ({ action, category, data }) =>
           action?.length === 1 &&
           action[0].$["android:name"] === MAIN_ACTION &&
           category?.length === 1 &&
-          category[0].$["android:name"] === HOME_CATEGORY &&
+          category[0].$["android:name"] === homeCategory &&
           !data?.length,
       ),
-    )
-  ) {
+    );
+    if (exists) continue;
     queries[0].intent ??= [];
     queries[0].intent.push({
       action: [{ $: { "android:name": MAIN_ACTION } }],
-      category: [{ $: { "android:name": HOME_CATEGORY } }],
+      category: [{ $: { "android:name": homeCategory } }],
     });
   }
 }

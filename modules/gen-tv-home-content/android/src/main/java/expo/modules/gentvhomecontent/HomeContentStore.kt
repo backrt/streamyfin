@@ -1,5 +1,6 @@
 package expo.modules.gentvhomecontent
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +21,12 @@ import kotlin.math.min
 internal object HomeContentStore {
   const val PREFIX = "com.gentv.tv.home"
   const val MAX_JSON = 64 * 1024
+  private const val ORIGINAL_HOST_PACKAGE = "com.gentv.tv"
+  private val HOME_CATEGORIES = listOf(
+    Intent.CATEGORY_HOME,
+    "android.intent.category.COMMON_HOME",
+    "android.intent.category.HOME.CC",
+  )
   private const val MAX_COVER = 2 * 1024 * 1024L
   private const val MAX_DOWNLOAD = 8 * 1024 * 1024L
   private const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
@@ -50,17 +57,30 @@ internal object HomeContentStore {
     if (sendingUid <= 0) return null
     val manager = context.packageManager
     return try {
-      val callerPackage = manager.getPackagesForUid(sendingUid)?.singleOrNull() ?: return null
+      val callerPackage = manager.getPackagesForUid(sendingUid)?.singleOrNull()
+        ?.takeIf { it.isNotEmpty() } ?: return null
       val info = manager.getPackageInfo(callerPackage, 0)
       val app = info.applicationInfo ?: return null
       if (info.sharedUserId != null || app.uid != sendingUid || !app.enabled) return null
 
-      val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-      val hasHomeActivity = manager.queryIntentActivities(home, 0).any { result ->
-        val activity = result.activityInfo ?: return@any false
-        activity.packageName == callerPackage && activity.enabled && activity.exported
+      // Some TV ROMs hide HOME handlers even while the original GenTV host is running.
+      if (callerPackage == ORIGINAL_HOST_PACKAGE) return callerPackage
+
+      for (category in HOME_CATEGORIES) {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(category)
+        for (result in manager.queryIntentActivities(home, 0)) {
+          val activity = result.activityInfo ?: continue
+          val name = activity.name
+          if (activity.packageName != callerPackage || !activity.exported || name.isNullOrEmpty()) continue
+
+          val component = ComponentName(callerPackage, name)
+          val enabledSetting = manager.getComponentEnabledSetting(component)
+          if (enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+            (enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && activity.enabled)
+          ) return callerPackage
+        }
       }
-      callerPackage.takeIf { hasHomeActivity }
+      null
     } catch (_: PackageManager.NameNotFoundException) {
       null
     } catch (_: IllegalArgumentException) {

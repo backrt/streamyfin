@@ -53,7 +53,7 @@
         "backgroundColor": "#2E2E2E"
       },
       "package": "com.fredrikburmester.streamyfin.backrt",
-      "versionCode": 2,
+      "versionCode": 3,
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",

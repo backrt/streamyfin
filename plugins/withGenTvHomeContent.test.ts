@@ -5,17 +5,14 @@ import {
 
 jest.mock("expo/config-plugins", () => ({}));
 
-test("registers one discovery service, one scoped cover provider and one click activity", () => {
+test("registers GenTV discovery, scoped covers, and visibility for stock and ROM launchers", () => {
   const main: Parameters<typeof configureHomeManifest>[1] = {
     $: { "android:name": ".MainActivity" },
   };
   const manifest: Parameters<typeof configureHomeManifest>[0] = {
     queries: [
       {
-        package: [
-          { $: { "android:name": "existing.package" } },
-          { $: { "android:name": "com.gentv.tv" } },
-        ],
+        package: [{ $: { "android:name": "existing.package" } }],
         intent: [{ action: [{ $: { "android:name": "existing.action" } }] }],
       },
     ],
@@ -39,12 +36,27 @@ test("registers one discovery service, one scoped cover provider and one click a
   ]);
   expect(manifest.queries).toEqual([
     {
-      package: [{ $: { "android:name": "existing.package" } }],
+      package: [
+        { $: { "android:name": "existing.package" } },
+        { $: { "android:name": "com.gentv.tv" } },
+      ],
       intent: [
         { action: [{ $: { "android:name": "existing.action" } }] },
         {
           action: [{ $: { "android:name": "android.intent.action.MAIN" } }],
           category: [{ $: { "android:name": "android.intent.category.HOME" } }],
+        },
+        {
+          action: [{ $: { "android:name": "android.intent.action.MAIN" } }],
+          category: [
+            { $: { "android:name": "android.intent.category.COMMON_HOME" } },
+          ],
+        },
+        {
+          action: [{ $: { "android:name": "android.intent.action.MAIN" } }],
+          category: [
+            { $: { "android:name": "android.intent.category.HOME.CC" } },
+          ],
         },
       ],
     },

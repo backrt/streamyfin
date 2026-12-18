@@ -41,6 +41,39 @@ class HomeHostTest {
   }
 
   @Test
+  fun acceptsForksThatOnlyDeclareARomHomeCategory() {
+    installHome(category = "android.intent.category.COMMON_HOME")
+    val coocaa = "example.launcher.coocaa"
+    installHome(coocaa, forkUid + 1, category = "android.intent.category.HOME.CC")
+
+    assertEquals(fork, HomeContentStore.resolveTrustedHostPackage(context, forkUid))
+    assertEquals(coocaa, HomeContentStore.resolveTrustedHostPackage(context, forkUid + 1))
+  }
+
+  @Test
+  fun acceptsOriginalGenTvWhenNoHomeCategoryIsVisible() {
+    val original = "com.gentv.tv"
+    installHome(original, category = Intent.CATEGORY_LEANBACK_LAUNCHER)
+
+    assertEquals(original, HomeContentStore.resolveTrustedHostPackage(context, forkUid))
+    packages.setPackagesForUid(forkUid, original, fork)
+    assertNull(HomeContentStore.resolveTrustedHostPackage(context, forkUid))
+  }
+
+  @Test
+  fun appliesComponentEnabledOverrides() {
+    val home = installHome(activityEnabled = false, category = "android.intent.category.COMMON_HOME")
+    assertNull(HomeContentStore.resolveTrustedHostPackage(context, forkUid))
+
+    manager.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0)
+    assertEquals(fork, HomeContentStore.resolveTrustedHostPackage(context, forkUid))
+
+    val otherHome = installHome("example.launcher.other", forkUid + 1)
+    manager.setComponentEnabledSetting(otherHome, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0)
+    assertNull(HomeContentStore.resolveTrustedHostPackage(context, forkUid + 1))
+  }
+
+  @Test
   fun rejectsInvalidUnknownAndAmbiguousUids() {
     installHome()
     assertNull(HomeContentStore.resolveTrustedHostPackage(context, 0))
@@ -48,6 +81,9 @@ class HomeHostTest {
     assertNull(HomeContentStore.resolveTrustedHostPackage(context, forkUid + 1))
 
     packages.setPackagesForUid(forkUid, fork, "example.launcher.sibling")
+    assertNull(HomeContentStore.resolveTrustedHostPackage(context, forkUid))
+
+    packages.setPackagesForUid(forkUid, "")
     assertNull(HomeContentStore.resolveTrustedHostPackage(context, forkUid))
   }
 
@@ -59,7 +95,7 @@ class HomeHostTest {
 
   @Test
   fun rejectsADisabledApplication() {
-    installHome(applicationEnabled = false)
+    installHome("com.gentv.tv", applicationEnabled = false)
     assertNull(HomeContentStore.resolveTrustedHostPackage(context, forkUid))
   }
 
@@ -85,7 +121,7 @@ class HomeHostTest {
     applicationEnabled: Boolean = true,
     activityEnabled: Boolean = true,
     exported: Boolean = true,
-  ) {
+  ): ComponentName {
     val app = ApplicationInfo().apply {
       packageName = name
       this.uid = uid
@@ -106,9 +142,11 @@ class HomeHostTest {
     })
     packages.setPackagesForUid(uid, name)
     packages.addOrUpdateActivity(home)
-    packages.addIntentFilterForActivity(ComponentName(name, home.name), IntentFilter(Intent.ACTION_MAIN).apply {
+    val component = ComponentName(name, home.name)
+    packages.addIntentFilterForActivity(component, IntentFilter(Intent.ACTION_MAIN).apply {
       addCategory(category)
       if (isDefault) addCategory(Intent.CATEGORY_DEFAULT)
     })
+    return component
   }
 }
