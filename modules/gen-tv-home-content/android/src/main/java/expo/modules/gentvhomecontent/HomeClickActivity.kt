@@ -25,8 +25,12 @@ class HomeClickActivity : Activity() {
       val uri = if (ticket.isEmpty()) Uri.parse("streamyfin:///")
         else Uri.Builder().scheme("streamyfin").authority("ghcp").appendPath("item")
           .appendQueryParameter("ticket", ticket).build()
+      // The launcher class can live in a different namespace than the application ID.
+      val launcher = packageManager.getLeanbackLaunchIntentForPackage(packageName)?.component
+        ?: packageManager.getLaunchIntentForPackage(packageName)?.component
+        ?: return
       startActivity(Intent(Intent.ACTION_VIEW, uri)
-        .setClassName(packageName, "$packageName.MainActivity")
+        .setComponent(launcher)
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     } finally {
       finish()

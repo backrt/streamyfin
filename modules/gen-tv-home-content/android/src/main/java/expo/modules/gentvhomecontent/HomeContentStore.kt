@@ -18,7 +18,6 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal object HomeContentStore {
-  const val HOST = "com.gentv.tv"
   const val PREFIX = "com.gentv.tv.home"
   const val MAX_JSON = 64 * 1024
   private const val MAX_COVER = 2 * 1024 * 1024L
@@ -36,29 +35,38 @@ internal object HomeContentStore {
   private val itemTypes = setOf("Movie", "Episode", "Series", "Season", "Video")
 
   private data class Ticket(val target: JSONObject?, val expires: Long)
+  private data class CoverGrant(val callerPackage: String, val uri: Uri)
   private val actions = linkedMapOf<String, Ticket>()
   private val launches = linkedMapOf<String, Ticket>()
-  private val grants = mutableSetOf<Uri>()
+  private val grants = mutableSetOf<CoverGrant>()
   private var revision = 0
   private var loaded = false
   private var current: JSONObject? = null
   private var allowedCovers = emptySet<String>()
   @Volatile var invalidate: ((urgent: Boolean) -> Unit)? = null
 
-  fun isHost(context: Context, uid: Int): Boolean {
+  @Suppress("DEPRECATION")
+  fun resolveTrustedHostPackage(context: Context, sendingUid: Int): String? {
+    if (sendingUid <= 0) return null
     val manager = context.packageManager
-    if (manager.getPackagesForUid(uid)?.singleOrNull() != HOST) return false
     return try {
-      val info = manager.getApplicationInfo(HOST, 0)
-      val state = manager.getApplicationEnabledSetting(HOST)
-      info.uid == uid && (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-        (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && info.enabled))
+      val callerPackage = manager.getPackagesForUid(sendingUid)?.singleOrNull() ?: return null
+      val info = manager.getPackageInfo(callerPackage, 0)
+      val app = info.applicationInfo ?: return null
+      if (info.sharedUserId != null || app.uid != sendingUid || !app.enabled) return null
+
+      val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+      val hasHomeActivity = manager.queryIntentActivities(home, 0).any { result ->
+        val activity = result.activityInfo ?: return@any false
+        activity.packageName == callerPackage && activity.enabled && activity.exported
+      }
+      callerPackage.takeIf { hasHomeActivity }
     } catch (_: PackageManager.NameNotFoundException) {
-      false
+      null
     } catch (_: IllegalArgumentException) {
-      false
+      null
     } catch (_: SecurityException) {
-      false
+      null
     }
   }
 
@@ -123,8 +131,8 @@ internal object HomeContentStore {
     }
     current = payload
     allowedCovers = coverKeys(payload)
-    for (uri in grants.toList()) {
-      if (uri.lastPathSegment !in allowedCovers) revoke(context, uri)
+    for (grant in grants.toList()) {
+      if (grant.uri.lastPathSegment !in allowedCovers) revoke(context, grant)
     }
     folder(context).listFiles()?.forEach {
       if (it.extension == "jpg" && it.nameWithoutExtension !in allowedCovers) it.delete()
@@ -153,13 +161,15 @@ internal object HomeContentStore {
     grants.toList().forEach { revoke(context, it) }
   }
 
-  private fun revoke(context: Context, uri: Uri) {
-    grants.remove(uri)
-    runCatching { context.revokeUriPermission(HOST, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+  private fun revoke(context: Context, grant: CoverGrant) {
+    grants.remove(grant)
+    runCatching {
+      context.revokeUriPermission(grant.callerPackage, grant.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
   }
 
   @Synchronized
-  fun snapshot(context: Context, grid: Boolean): String {
+  fun snapshot(context: Context, grid: Boolean, callerPackage: String): String {
     val stored = read(context)
     val userId = stored?.optString("userId").orEmpty()
     val source = stored?.optJSONArray(if (grid) "grid" else "row")
@@ -194,7 +204,7 @@ internal object HomeContentStore {
         if (key in allowedCovers && coverFile(context, key).isFile) {
           val uri = Uri.Builder().scheme("content").authority(authority(context))
             .appendPath("v1").appendPath(key).build()
-          if (grant(context, uri)) {
+          if (grant(context, CoverGrant(callerPackage, uri))) {
             destination.put("image", uri.toString())
           }
         }
@@ -218,11 +228,11 @@ internal object HomeContentStore {
       .toString()
   }
 
-  private fun grant(context: Context, uri: Uri): Boolean {
-    if (uri in grants) return true
+  private fun grant(context: Context, grant: CoverGrant): Boolean {
+    if (grant in grants) return true
     return runCatching {
-      context.grantUriPermission(HOST, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      grants.add(uri)
+      context.grantUriPermission(grant.callerPackage, grant.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      grants.add(grant)
     }.getOrDefault(false)
   }
 
@@ -261,12 +271,12 @@ internal object HomeContentStore {
   fun authority(context: Context): String = context.packageName + ".gentv.covers"
 
   @Synchronized
-  fun openCover(context: Context, uri: Uri): android.os.ParcelFileDescriptor? {
+  fun openCover(context: Context, uri: Uri, callerPackage: String): android.os.ParcelFileDescriptor? {
     val parts = uri.pathSegments
     if (uri.scheme != "content" || uri.authority != authority(context) ||
       uri.encodedQuery != null || uri.encodedFragment != null || uri.userInfo != null ||
       parts.size != 2 || parts[0] != "v1" || !coverKey.matches(parts[1]) ||
-      uri !in grants || read(context) == null || parts[1] !in allowedCovers
+      CoverGrant(callerPackage, uri) !in grants || read(context) == null || parts[1] !in allowedCovers
     ) return null
     val file = coverFile(context, parts[1])
     if (!file.isFile || file.length() !in 1..MAX_COVER) return null

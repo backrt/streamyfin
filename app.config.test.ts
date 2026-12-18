@@ -23,6 +23,29 @@ const catalogTargetSdk = Number(
 
 const appJson = JSON.parse(readFileSync(join(__dirname, "app.json"), "utf8"));
 
+test("uses the Backrt Android package with an optional Firebase config", () => {
+  const previous = process.env.GOOGLE_SERVICES_JSON;
+  const resolve = () =>
+    resolveConfig({ config: structuredClone(appJson.expo) } as ConfigContext);
+
+  try {
+    delete process.env.GOOGLE_SERVICES_JSON;
+    expect(resolve().android?.package).toBe(
+      "com.fredrikburmester.streamyfin.backrt",
+    );
+    expect(resolve().android?.googleServicesFile).toBeUndefined();
+
+    process.env.GOOGLE_SERVICES_JSON = "./google-services.backrt.json";
+    expect(resolve().android).toMatchObject({
+      package: "com.fredrikburmester.streamyfin.backrt",
+      googleServicesFile: "./google-services.backrt.json",
+    });
+  } finally {
+    if (previous === undefined) delete process.env.GOOGLE_SERVICES_JSON;
+    else process.env.GOOGLE_SERVICES_JSON = previous;
+  }
+});
+
 /** The plugins of the resolved config, for a phone or a TV build. */
 const resolvedPlugins = (tv: boolean) => {
   const previous = process.env.EXPO_TV;

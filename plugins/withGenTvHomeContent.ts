@@ -5,8 +5,10 @@ import {
   withAppBuildGradle,
 } from "expo/config-plugins";
 
-const HOST = "com.gentv.tv";
-const PROTOCOL = `${HOST}.home`;
+const PROTOCOL = "com.gentv.tv.home";
+const LEGACY_HOST_QUERY = "com.gentv.tv";
+const MAIN_ACTION = "android.intent.action.MAIN";
+const HOME_CATEGORY = "android.intent.category.HOME";
 const NAMESPACE = "expo.modules.gentvhomecontent";
 const SERVICE = `${NAMESPACE}.HomeContentService`;
 const PROVIDER = `${NAMESPACE}.HomeCoverProvider`;
@@ -14,8 +16,9 @@ const CLICK = `${NAMESPACE}.HomeClickActivity`;
 
 type Entry = { $: Record<string, string> };
 type Component = Entry & { "intent-filter"?: { action: Entry[] }[] };
+type QueryIntent = { action?: Entry[]; category?: Entry[]; data?: Entry[] };
 type Manifest = {
-  queries?: { package?: Entry[] }[];
+  queries?: { package?: Entry[]; intent?: QueryIntent[] }[];
   application?: {
     activity?: Component[];
     service?: Component[];
@@ -34,7 +37,7 @@ function upsert<T extends Entry>(entries: T[] | undefined, entry: T): T[] {
 
 export function configureHomeManifest(
   manifest: Manifest,
-  mainActivity: { "meta-data"?: Entry[] },
+  mainActivity: { $: { "android:name": string }; "meta-data"?: Entry[] },
 ) {
   const application = manifest.application?.[0];
   if (!application) throw new Error("GenTV requires an Android application");
@@ -58,7 +61,7 @@ export function configureHomeManifest(
   application.provider = upsert(application.provider, {
     $: {
       "android:name": PROVIDER,
-      "android:authorities": "${applicationId}.gentv.covers",
+      "android:authorities": `\${applicationId}.gentv.covers`,
       "android:exported": "false",
       "android:grantUriPermissions": "true",
     },
@@ -72,22 +75,40 @@ export function configureHomeManifest(
       "android:theme": "@android:style/Theme.NoDisplay",
     },
   });
-  const queries = (manifest.queries ??= []);
+  manifest.queries ??= [];
+  const queries = manifest.queries;
   if (queries.length === 0) queries.push({});
+  for (const query of queries) {
+    if (!query.package) continue;
+    const packages = query.package.filter(
+      (entry) => entry.$["android:name"] !== LEGACY_HOST_QUERY,
+    );
+    if (packages.length > 0) query.package = packages;
+    else delete query.package;
+  }
   if (
     !queries.some((query) =>
-      query.package?.some((entry) => entry.$["android:name"] === HOST),
+      query.intent?.some(
+        ({ action, category, data }) =>
+          action?.length === 1 &&
+          action[0].$["android:name"] === MAIN_ACTION &&
+          category?.length === 1 &&
+          category[0].$["android:name"] === HOME_CATEGORY &&
+          !data?.length,
+      ),
     )
   ) {
-    queries[0].package = upsert(queries[0].package, {
-      $: { "android:name": HOST },
+    queries[0].intent ??= [];
+    queries[0].intent.push({
+      action: [{ $: { "android:name": MAIN_ACTION } }],
+      category: [{ $: { "android:name": HOME_CATEGORY } }],
     });
   }
 }
 
 const SIGNING_MARKER = "// GenTV local release signing";
 
-export function addTvReleaseSigning(contents: string): string {
+export function addLocalReleaseSigning(contents: string, tv: boolean): string {
   if (contents.includes(SIGNING_MARKER)) return contents;
   return `${contents.trimEnd()}
 
@@ -109,26 +130,38 @@ if (genTvSigningFile.isFile()) {
                 keyPassword genTvSigning.getProperty('keyPassword')
             }
         }
-        buildTypes.release.signingConfig = signingConfigs.genTvLocalRelease
-        splits.abi.enable = false
+        buildTypes.release.signingConfig = signingConfigs.genTvLocalRelease${tv ? "\n        splits.abi.enable = false" : ""}
     }
 }
 `;
 }
 
-const withGenTvHomeContent: ConfigPlugin = (config) => {
-  config = withAndroidManifest(config, (mod) => {
-    const main = AndroidConfig.Manifest.getMainActivityOrThrow(mod.modResults);
-    configureHomeManifest(mod.modResults.manifest as unknown as Manifest, main);
-    return mod;
-  });
+const withGenTvHomeContent: ConfigPlugin<{ tv: boolean }> = (
+  config,
+  { tv },
+) => {
+  if (tv) {
+    config = withAndroidManifest(config, (mod) => {
+      const main = AndroidConfig.Manifest.getMainActivityOrThrow(
+        mod.modResults,
+      );
+      configureHomeManifest(
+        mod.modResults.manifest as unknown as Manifest,
+        main,
+      );
+      return mod;
+    });
+  }
   return withAppBuildGradle(config, (mod) => {
     if (mod.modResults.language !== "groovy") {
       throw new Error(
         "GenTV release signing expects a Groovy app build.gradle",
       );
     }
-    mod.modResults.contents = addTvReleaseSigning(mod.modResults.contents);
+    mod.modResults.contents = addLocalReleaseSigning(
+      mod.modResults.contents,
+      tv,
+    );
     return mod;
   });
 };

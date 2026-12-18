@@ -47,7 +47,8 @@ const buildMeta = {
 };
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  if (process.env.EXPO_TV !== "1") {
+  const tv = process.env.EXPO_TV === "1";
+  if (!tv) {
     config.plugins?.push("expo-background-task");
 
     // F007D354 is Jellyfin's own Cast receiver: unlike the default Google
@@ -72,8 +73,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // pre-draw gate freezes the launcher while Hermes boots. Paint a branded
     // windowBackground immediately and hand off to TVLaunchCover in JS.
     config.plugins?.push("./plugins/withAndroidTVLaunchBackground.ts");
-    config.plugins?.push("./plugins/withGenTvHomeContent.ts");
   }
+  config.plugins?.push(["./plugins/withGenTvHomeContent.ts", { tv }]);
 
   // Sentry source-map/dSYM upload needs SENTRY_AUTH_TOKEN; without it the
   // injected build phases fail Release builds outright. Disable upload unless
@@ -87,10 +88,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     }
   }
 
-  // Only override googleServicesFile if env var is set
-  const androidConfig: { googleServicesFile?: string } = {};
+  // Firebase config must contain a client registered for the Backrt package.
   if (process.env.GOOGLE_SERVICES_JSON) {
-    androidConfig.googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+    config.android = {
+      ...config.android,
+      googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
+    };
   }
 
   config.extra = { ...config.extra, build: buildMeta };
@@ -105,8 +108,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     };
   }
 
-  return {
-    ...(Object.keys(androidConfig).length > 0 && { android: androidConfig }),
-    ...config,
-  } as ExpoConfig;
+  return config as ExpoConfig;
 };

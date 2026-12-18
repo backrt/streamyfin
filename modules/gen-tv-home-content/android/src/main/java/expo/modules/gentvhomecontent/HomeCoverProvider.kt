@@ -17,10 +17,10 @@ class HomeCoverProvider : ContentProvider() {
   override fun openFile(uri: Uri, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
     signal?.throwIfCanceled()
     val app = context ?: throw FileNotFoundException()
-    if (mode != "r" || !HomeContentStore.isHost(app, Binder.getCallingUid())) {
-      throw FileNotFoundException()
-    }
-    return HomeContentStore.openCover(app, uri) ?: throw FileNotFoundException()
+    if (mode != "r") throw FileNotFoundException()
+    val callerPackage = HomeContentStore.resolveTrustedHostPackage(app, Binder.getCallingUid())
+      ?: throw FileNotFoundException()
+    return HomeContentStore.openCover(app, uri, callerPackage) ?: throw FileNotFoundException()
   }
 
   override fun getType(uri: Uri): String = "image/jpeg"

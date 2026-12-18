@@ -25,6 +25,7 @@ import java.io.File
 @Config(sdk = [34])
 class HomeContentStoreTest {
   private val context: Context get() = RuntimeEnvironment.getApplication()
+  private val callerPackage = "example.launcher.fork"
 
   @Before
   @After
@@ -36,7 +37,7 @@ class HomeContentStoreTest {
   @Test
   fun missingSessionShowsPublicOnboardingForBothTemplates() {
     for (grid in listOf(true, false)) {
-      val snapshot = JSONObject(HomeContentStore.snapshot(context, grid))
+      val snapshot = JSONObject(HomeContentStore.snapshot(context, grid, callerPackage))
       assertEquals(if (grid) "media_grid" else "media_row", snapshot.getString("template"))
       assertEquals("public", snapshot.getString("privacy"))
       val items = snapshot.getJSONArray("items")
@@ -53,7 +54,7 @@ class HomeContentStoreTest {
   @Test
   fun replacesAnAlreadyServedOnboardingGridAfterLogin() {
     val serviceContext = ContextWrapper(context)
-    val before = JSONObject(HomeContentStore.snapshot(serviceContext, true))
+    val before = JSONObject(HomeContentStore.snapshot(serviceContext, true, callerPackage))
     assertEquals("open-app", before.getJSONArray("items").getJSONObject(0).getString("id"))
 
     val file = File(context.noBackupFilesDir, "gentv/snapshot.json")
@@ -66,7 +67,7 @@ class HomeContentStoreTest {
     assertTrue(HomeContentStore.publish(context, update, payload()))
 
     assertEquals(listOf(false), invalidations)
-    val grid = JSONObject(HomeContentStore.snapshot(serviceContext, true))
+    val grid = JSONObject(HomeContentStore.snapshot(serviceContext, true, callerPackage))
     assertEquals("media_grid", grid.getString("template"))
     assertEquals("personal", grid.getString("privacy"))
     val items = grid.getJSONArray("items")
@@ -75,11 +76,16 @@ class HomeContentStoreTest {
   }
 
   @Test
-  fun grantsCachedCoversForTheFirstThreeGridCardsAfterArtworkReady() {
+  fun grantsCachedCoversToEachRequestingHostAndRevokesThemByPackage() {
     val grants = mutableListOf<Triple<String, Uri, Int>>()
+    val revocations = mutableListOf<Triple<String, Uri, Int>>()
     val serviceContext = object : ContextWrapper(context) {
       override fun grantUriPermission(toPackage: String, uri: Uri, modeFlags: Int) {
         grants.add(Triple(toPackage, uri, modeFlags))
+      }
+
+      override fun revokeUriPermission(targetPackage: String, uri: Uri, modeFlags: Int) {
+        revocations.add(Triple(targetPackage, uri, modeFlags))
       }
     }
     val keys = listOf("a".repeat(64) + "-portrait", "b".repeat(64) + "-wide", "c".repeat(64) + "-wide")
@@ -88,7 +94,7 @@ class HomeContentStoreTest {
     val update = HomeContentStore.beginUpdate()
     assertTrue(HomeContentStore.publish(context, update, data.toString()))
 
-    val before = JSONObject(HomeContentStore.snapshot(serviceContext, true)).getJSONArray("items")
+    val before = JSONObject(HomeContentStore.snapshot(serviceContext, true, callerPackage)).getJSONArray("items")
     keys.indices.forEach { assertFalse(before.getJSONObject(it).has("image")) }
     assertTrue(grants.isEmpty())
 
@@ -106,21 +112,45 @@ class HomeContentStoreTest {
     HomeContentStore.artworkReady(update)
     assertEquals(listOf(false), invalidations)
 
-    val after = JSONObject(HomeContentStore.snapshot(serviceContext, true)).getJSONArray("items")
+    val otherPackage = "example.launcher.other"
+    val readMode = Intent.FLAG_GRANT_READ_URI_PERMISSION
+    val after = JSONObject(HomeContentStore.snapshot(serviceContext, true, callerPackage)).getJSONArray("items")
+    val uris = mutableListOf<Uri>()
     keys.forEachIndexed { index, key ->
       val uri = Uri.parse(after.getJSONObject(index).getString("image"))
+      uris.add(uri)
       assertEquals("content://${HomeContentStore.authority(context)}/v1/$key", uri.toString())
-      assertEquals(Triple(HomeContentStore.HOST, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION), grants[index])
+      assertEquals(Triple(callerPackage, uri, readMode), grants[index])
+      assertNull(HomeContentStore.openCover(context, uri, otherPackage))
       assertTrue(File(context.noBackupFilesDir, "gentv/$key.jpg").length() in 1..(2 * 1024 * 1024L))
     }
+
+    HomeContentStore.snapshot(serviceContext, true, callerPackage)
+    assertEquals(keys.size, grants.size)
+    val otherItems = JSONObject(HomeContentStore.snapshot(serviceContext, true, otherPackage)).getJSONArray("items")
+    uris.forEachIndexed { index, uri ->
+      assertEquals(uri.toString(), otherItems.getJSONObject(index).getString("image"))
+      assertEquals(Triple(otherPackage, uri, readMode), grants[keys.size + index])
+    }
+
+    val removed = uris.first()
+    data.getJSONArray("grid").getJSONObject(0).remove("coverKey")
+    val nextUpdate = HomeContentStore.beginUpdate()
+    assertTrue(HomeContentStore.publish(serviceContext, nextUpdate, data.toString()))
+    assertEquals(listOf(Triple(callerPackage, removed, readMode), Triple(otherPackage, removed, readMode)), revocations)
+
+    HomeContentStore.releaseGrants(serviceContext)
+    assertEquals(grants.toSet(), revocations.toSet())
+    assertEquals(grants.size, revocations.size)
+    assertNull(HomeContentStore.openCover(context, uris.last(), callerPackage))
   }
 
   @Test
   fun negotiatesTemplateAndConsumesOnlyOneActionAndLaunch() {
     val update = HomeContentStore.beginUpdate()
     assertTrue(HomeContentStore.publish(context, update, payload()))
-    val grid = JSONObject(HomeContentStore.snapshot(context, true))
-    val row = JSONObject(HomeContentStore.snapshot(context, false))
+    val grid = JSONObject(HomeContentStore.snapshot(context, true, callerPackage))
+    val row = JSONObject(HomeContentStore.snapshot(context, false, callerPackage))
     assertEquals("personal", grid.getString("privacy"))
     assertEquals(9, grid.getJSONArray("items").length())
     assertEquals(6, row.getJSONArray("items").length())
@@ -138,14 +168,14 @@ class HomeContentStoreTest {
   fun logoutInvalidatesAnIssuedActionAndRejectsLatePublication() {
     val update = HomeContentStore.beginUpdate()
     assertTrue(HomeContentStore.publish(context, update, payload()))
-    val item = JSONObject(HomeContentStore.snapshot(context, true)).getJSONArray("items").getJSONObject(0)
+    val item = JSONObject(HomeContentStore.snapshot(context, true, callerPackage)).getJSONArray("items").getJSONObject(0)
     var invalidations = 0
     HomeContentStore.invalidate = { invalidations++ }
     HomeContentStore.clear(context)
     assertEquals(1, invalidations)
     assertFalse(HomeContentStore.publish(context, update, payload()))
     assertNull(HomeContentStore.consumeAction(context, item.getString("actionId")))
-    assertEquals("public", JSONObject(HomeContentStore.snapshot(context, false)).getString("privacy"))
+    assertEquals("public", JSONObject(HomeContentStore.snapshot(context, false, callerPackage)).getString("privacy"))
   }
 
   private fun payload(): String {

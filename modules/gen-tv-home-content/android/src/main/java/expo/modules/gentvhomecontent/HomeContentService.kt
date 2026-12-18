@@ -23,11 +23,11 @@ class HomeContentService : Service() {
   private lateinit var handler: Handler
   private lateinit var messenger: Messenger
   private var active: Reply? = null
-  private data class Reply(val target: Messenger, val token: Int, val uid: Int)
+  private data class Reply(val target: Messenger, val token: Int, val uid: Int, val callerPackage: String)
   private var nextInvalidation = 0L
   private val invalidateReply = Runnable {
     val reply = active
-    if (reply != null && HomeContentStore.isHost(this, reply.uid)) {
+    if (reply != null && HomeContentStore.resolveTrustedHostPackage(this, reply.uid) == reply.callerPackage) {
       send(reply, INVALIDATE)
       nextInvalidation = SystemClock.elapsedRealtime() + INVALIDATION_INTERVAL_MS
     }
@@ -69,15 +69,16 @@ class HomeContentService : Service() {
   }
 
   private fun handle(message: Message): Boolean {
-    if (message.what != REQUEST || !HomeContentStore.isHost(this, message.sendingUid)) return true
+    if (message.what != REQUEST) return true
+    val callerPackage = HomeContentStore.resolveTrustedHostPackage(this, message.sendingUid) ?: return true
     val target = message.replyTo ?: return true
     val data = message.data
     if (data.getInt("protocolMajor") != 1) return true
-    val reply = Reply(target, message.arg1, message.sendingUid)
+    val reply = Reply(target, message.arg1, message.sendingUid, callerPackage)
     active = reply
     // Serialize the send with clear() so a revoked snapshot cannot follow its invalidation.
     synchronized(HomeContentStore) {
-      val json = HomeContentStore.snapshot(this, data.getBoolean("mediaGrid"))
+      val json = HomeContentStore.snapshot(this, data.getBoolean("mediaGrid"), callerPackage)
       if (json.toByteArray(Charsets.UTF_8).size <= HomeContentStore.MAX_JSON) send(reply, SNAPSHOT, json)
     }
     return true
